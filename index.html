@@ -34,6 +34,7 @@
     width: 100%;
     height: 100%;
     display: block;
+    touch-action: none;
   }
   .vignette{
     position: fixed;
@@ -241,7 +242,7 @@
 
   <div class="surprise" id="surprise"></div>
 
-  <div class="hint" id="hint">轻点屏幕 · 会下起金色的雪</div>
+  <div class="hint" id="hint">左右拖动可转动 · 点星星有惊喜</div>
 
 <script>
 (() => {
@@ -291,6 +292,8 @@
   let W = 0, H = 0, DPR = 1;
   const TREE = { cx: 0, baseY: 0, h: 0, r: 0 };
   const pointer = { x: 0.5, y: 0.5 };
+  let spin = 0, spinVel = 0;
+  const AUTO_SPIN = 0.15;      // 每秒自转弧度（约 40 秒一圈）
 
   /* ---------- 调色板 ---------- */
   const P = {
@@ -733,10 +736,11 @@
       const t = 0.025 + 0.950 * u;
       const ang = u * TAU * 6.5 + 1.1 + Math.sin(u * 21) * .05;
       const rr = r * crownR(t);
+      const y0 = baseY - h * (1 - t);
       return {
         x: cx + Math.cos(ang) * rr,
-        y: baseY - h * (1 - t) + Math.sin(ang) * rr * 0.33,
-        depth: 0.5 + 0.5 * Math.sin(ang)
+        y: y0 + Math.sin(ang) * rr * 0.33,
+        theta: ang, rad: rr, y0
       };
     };
     for (let i = 0; i <= SAMPLES; i++) {
@@ -747,18 +751,19 @@
       prev = p;
     }
 
-    const spacing = Math.max(12, h * 0.030);
+    const spacing = Math.max(9, h * 0.023);
     let next = 0;
     for (const p of pts) {
       if (p.s < next) continue;
       next += spacing;
       lights.push({
-        x: p.x, y: p.y, depth: p.depth,
+        theta: p.theta, rad: p.rad, y: p.y0,
+        cos: Math.cos(p.theta), sin: Math.sin(p.theta),
         phase: rand(0, TAU),
         spd: rand(.6, 2.1),
         r: Math.max(1.6, h * 0.0042) * rand(.82, 1.22),
         base: rand(.55, 1),
-        birth: 0.85 + (1 - clamp((p.y - (baseY - h)) / h, 0, 1)) * 1.45,
+        birth: 0.85 + (1 - clamp((p.y0 - (baseY - h)) / h, 0, 1)) * 1.45,
         glint: lights.length % 14 === 0
       });
     }
@@ -773,8 +778,8 @@
       const ang = i * 2.399963 + rand(-.45, .45);
       const rr = TREE.r * crownR(t) * rand(.62, .95);
       ornaments.push({
-        x: TREE.cx + Math.cos(ang) * rr,
-        y: TREE.baseY - TREE.h * (1 - t) + Math.sin(ang) * rr * .33,
+        theta: ang, rad: rr, y: TREE.baseY - TREE.h * (1 - t),
+        cos: Math.cos(ang), sin: Math.sin(ang),
         r: Math.max(3.0, TREE.h * 0.0075) * rand(.85, 1.15),
         color: i % 2 === 0 ? "red" : "gold",
         phase: rand(0, TAU)
@@ -888,44 +893,68 @@
   }
 
   /* ---------- 灯 / 球 / 星 ---------- */
-  function drawLights(time) {
+  function drawLights(time, front) {
     ctx.globalCompositeOperation = "lighter";
+    const cs = Math.cos(spin), sn = Math.sin(spin);
+    const cx = TREE.cx;
     for (const L of lights) {
       const on = clamp((time - L.birth) / .5, 0, 1);
       if (on <= 0) continue;
+
+      const ca = L.cos * cs - L.sin * sn;
+      const sa = L.sin * cs + L.cos * sn;
+      const depth = .5 + .5 * sa;
+      if ((depth >= .5) !== front) continue;
+
+      const x = cx + ca * L.rad;
+      const y = L.y + sa * L.rad * .33;
+      const persp = 1 + sa * .06;
+      const r = L.r * persp;
+
       const tw = .55 + .45 * Math.sin(time * L.spd + L.phase);
-      const a = L.base * tw * (.45 + .55 * L.depth) * on;
-      const halo = L.r * (3.2 + tw * 1.0);
+      const a = L.base * tw * (.45 + .55 * depth) * on * (front ? 1 : .60);
+      const halo = r * (3.2 + tw * 1.0);
       ctx.globalAlpha = a * .72;
-      ctx.drawImage(dot([255, 168, 62], .24), L.x - halo, L.y - halo, halo * 2, halo * 2);
+      ctx.drawImage(dot([255, 168, 62], .24), x - halo, y - halo, halo * 2, halo * 2);
       ctx.globalAlpha = Math.min(1, a * 1.35);
-      ctx.drawImage(dot([255, 238, 196], .44), L.x - L.r * .92, L.y - L.r * .92, L.r * 1.84, L.r * 1.84);
+      ctx.drawImage(dot([255, 238, 196], .44), x - r * .92, y - r * .92, r * 1.84, r * 1.84);
 
       if (L.glint) {
         const g = Math.max(0, Math.sin(time * L.spd * .8 + L.phase * 2));
         if (g > .55) {
           const k = (g - .55) / .45;
-          ctx.globalAlpha = k * .30 * L.depth;
-          const s = L.r * 5.2;
-          ctx.drawImage(crossSprite, L.x - s, L.y - s, s * 2, s * 2);
+          ctx.globalAlpha = k * .30 * depth;
+          const s = r * 5.2;
+          ctx.drawImage(crossSprite, x - s, y - s, s * 2, s * 2);
         }
       }
     }
   }
 
-  function drawOrnaments(time) {
+  function drawOrnaments(time, front) {
     const on = clamp((time - 2.3) / 1.2, 0, 1);
     if (on <= 0) return;
+    const cs = Math.cos(spin), sn = Math.sin(spin);
     for (const o of ornaments) {
+      const ca = o.cos * cs - o.sin * sn;
+      const sa = o.sin * cs + o.cos * sn;
+      const depth = .5 + .5 * sa;
+      if ((depth >= .5) !== front) continue;
+
+      const ox = TREE.cx + ca * o.rad;
+      const oy = o.y + sa * o.rad * .33;
+      const r = o.r * (1 + sa * .10);
+      const dim = front ? 1 : .28;
+
       const gl = .80 + .20 * Math.sin(time * 1.5 + o.phase);
       ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = .22 * gl * on;
-      const halo = o.r * 4.0;
-      ctx.drawImage(dot(o.color === "red" ? P.red : P.gold, .4), o.x - halo, o.y - halo, halo * 2, halo * 2);
+      ctx.globalAlpha = .22 * gl * on * dim;
+      const halo = r * 4.0;
+      ctx.drawImage(dot(o.color === "red" ? P.red : P.gold, .4), ox - halo, oy - halo, halo * 2, halo * 2);
 
       ctx.globalCompositeOperation = "source-over";
-      ctx.globalAlpha = on;
-      const grd = ctx.createRadialGradient(o.x - o.r * .36, o.y - o.r * .42, o.r * .04, o.x, o.y, o.r * 1.08);
+      ctx.globalAlpha = on * dim;
+      const grd = ctx.createRadialGradient(ox - r * .36, oy - r * .42, r * .04, ox, oy, r * 1.08);
       if (o.color === "red") {
         grd.addColorStop(0,   "#ffab8f");
         grd.addColorStop(.26, "#dc3f27");
@@ -939,13 +968,13 @@
       }
       ctx.fillStyle = grd;
       ctx.beginPath();
-      ctx.arc(o.x, o.y, o.r, 0, TAU);
+      ctx.arc(ox, oy, r, 0, TAU);
       ctx.fill();
 
-      ctx.globalAlpha = .9 * on;
+      ctx.globalAlpha = .9 * on * dim;
       ctx.fillStyle = "rgba(255,255,255,.92)";
       ctx.beginPath();
-      ctx.arc(o.x - o.r * .34, o.y - o.r * .38, o.r * .2, 0, TAU);
+      ctx.arc(ox - r * .34, oy - r * .38, r * .2, 0, TAU);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -1224,14 +1253,33 @@
     ctx.translate(TREE.cx + ox, TREE.baseY + oy);
     ctx.rotate(sway);
     ctx.translate(-TREE.cx, -TREE.baseY);
+
+    // 背面：先画树后面的灯和挂球
+    drawLights(time, false);
+    drawOrnaments(time, false);
+
     if (treeLayer) {
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = 1;
       ctx.drawImage(treeLayer, 0, 0, W, H);
     }
-    drawLights(time);
+
+    // 转动的“受光面”：一小片会随旋转扫过树身的高光
+    const sheenX = TREE.cx + Math.sin(spin) * TREE.r * .52;
+    const sheenY = TREE.baseY - TREE.h * .52;
+    const sheenR = TREE.h * .42;
+    const sg = ctx.createRadialGradient(sheenX, sheenY, 0, sheenX, sheenY, sheenR);
+    sg.addColorStop(0,   "rgba(190,255,222,.055)");
+    sg.addColorStop(.55, "rgba(150,230,195,.025)");
+    sg.addColorStop(1,   "rgba(120,200,170,0)");
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = sg;
+    ctx.fillRect(sheenX - sheenR, sheenY - sheenR, sheenR * 2, sheenR * 2);
+
+    drawLights(time, true);
+    drawOrnaments(time, true);
     drawGlints(time);
-    drawOrnaments(time);
     drawStar(time);
     ctx.restore();
 
@@ -1249,6 +1297,13 @@
     const dt = Math.min(.05, (now - (lastT || now)) / 1000);
     lastT = now;
     const time = (now - startT) / 1000;
+
+    // 自转 + 拖动惯性
+    const auto = reduceMotion ? 0 : AUTO_SPIN;
+    spin += (auto + spinVel) * dt;
+    spinVel *= Math.pow(0.90, dt * 60);
+    if (Math.abs(spinVel) < 1e-4) spinVel = 0;
+
     if (!reduceMotion) updateSnow(dt, time);
     render(time, dt);
     requestAnimationFrame(frame);
@@ -1278,9 +1333,20 @@
   window.addEventListener("load", () => setTimeout(rebuild, 120));
 
   /* ---------- 指针 / 点击 ---------- */
+  let drag = null;
+
   window.addEventListener("pointermove", (e) => {
     pointer.x = e.clientX / (W || 1);
     pointer.y = e.clientY / (H || 1);
+
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    drag.x = e.clientX;
+    if (Math.abs(e.clientX - drag.x0) > 6 || Math.abs(e.clientY - drag.y0) > 6) drag.moved = true;
+    if (drag.moved) {
+      spin += dx * 0.010;
+      spinVel = clamp(dx * 0.55, -8, 8);
+    }
   }, { passive: true });
 
   const hint = document.getElementById("hint");
@@ -1288,20 +1354,27 @@
 
   window.addEventListener("pointerdown", (e) => {
     if (e.target && e.target.closest && e.target.closest("#sound")) return;
+    drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, moved: false };
+  });
+
+  window.addEventListener("pointerup", (e) => {
+    if (!drag) return;
+    const moved = drag.moved;
+    drag = null;
+    if (moved) return;
 
     const sp = starPoint();
     if (Math.hypot(e.clientX - sp.x, e.clientY - sp.y) < sp.r) {
       triggerSurprise();
-      clearTimeout(hintTimer);
-      hint.classList.add("gone");
-      return;
+    } else {
+      spawnBurst(e.clientX, e.clientY);
+      if (Music.playing) Music.chime();
     }
-
-    spawnBurst(e.clientX, e.clientY);
-    if (Music.playing) Music.chime();
     clearTimeout(hintTimer);
     hint.classList.add("gone");
   });
+
+  window.addEventListener("pointercancel", () => { drag = null; });
 
   /* =========================================================
      音乐：八音盒版 Jingle Bells（纯 WebAudio 合成，无外部文件）
