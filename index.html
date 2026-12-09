@@ -40,8 +40,19 @@
     inset: 0;
     pointer-events: none;
     background:
-      radial-gradient(135% 105% at 50% 40%, rgba(0,0,0,0) 38%, rgba(2,5,14,.40) 76%, rgba(2,4,11,.80) 100%),
-      linear-gradient(to bottom, rgba(3,6,16,.50), rgba(0,0,0,0) 20%, rgba(0,0,0,0) 76%, rgba(3,6,16,.58));
+      radial-gradient(135% 105% at 50% 40%,
+        rgba(3,6,16,0) 30%,
+        rgba(3,6,16,.09) 48%,
+        rgba(3,7,17,.20) 66%,
+        rgba(3,6,16,.34) 82%,
+        rgba(2,4,11,.52) 100%),
+      linear-gradient(to bottom,
+        rgba(3,6,16,.52) 0%,
+        rgba(3,6,16,.26) 10%,
+        rgba(0,0,0,0) 24%,
+        rgba(0,0,0,0) 74%,
+        rgba(3,6,16,.24) 88%,
+        rgba(3,6,16,.55) 100%);
   }
 
   /* ---------- 文案 ---------- */
@@ -177,14 +188,7 @@
       transform: none;
       padding: 0 7vw;
     }
-    .stage::before{
-      content: "";
-      position: absolute;
-      left: -12vw; right: -12vw; bottom: -16vh;
-      height: 160%;
-      z-index: -1;
-      background: radial-gradient(60% 60% at 50% 60%, rgba(4,8,20,.66), rgba(4,8,20,0) 78%);
-    }
+
     .poem{ font-size: clamp(18px, 5.2vw, 30px); line-height: 1.58; }
     .wish{ font-size: clamp(16px, 4.4vw, 23px); margin-top: 20px; letter-spacing: .12em; }
     .sig{ margin-top: 12px; letter-spacing: .14em; }
@@ -194,6 +198,29 @@
     .poem{ font-size: clamp(15px, 2.1vw, 26px); }
     .kicker{ margin-bottom: 12px; }
     .sig{ margin-top: 16px; }
+  }
+
+  /* ---------- 点星星的小惊喜 ---------- */
+  .surprise{
+    position: fixed;
+    z-index: 4;
+    left: 50%;
+    top: 30%;
+    transform: translate(-50%, 6px);
+    font-family: "Songti SC", "STSong", Georgia, serif;
+    font-size: clamp(13px, 1.35vw, 20px);
+    letter-spacing: .22em;
+    text-indent: .22em;
+    color: #fff6e0;
+    text-shadow: 0 1px 10px rgba(4, 8, 18, .9), 0 0 12px rgba(6, 12, 24, .8), 0 0 22px rgba(255, 198, 112, .9), 0 0 52px rgba(255, 170, 78, .5);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .9s ease, transform 1.4s cubic-bezier(.2,.7,.2,1);
+  }
+  .surprise.show{
+    opacity: 1;
+    transform: translate(-50%, -12px);
   }
 </style>
 </head>
@@ -212,6 +239,8 @@
     <span class="dot"></span><span class="label">开启音乐</span>
   </button>
 
+  <div class="surprise" id="surprise"></div>
+
   <div class="hint" id="hint">轻点屏幕 · 会下起金色的雪</div>
 
 <script>
@@ -224,6 +253,7 @@
        poem      —— 中间诗句，一行一个
        wish      —— 金色那行祝福（可以写朋友的名字）
        signature —— 最下面那行小字
+       surprise  —— 点树顶星星时浮现的那句话
      ========================================================= */
   const CONFIG = {
     kicker: "Merry Christmas",
@@ -233,7 +263,8 @@
       "this one blushed for you."
     ],
     wish: "yxy 天天开心",
-    signature: "为你亮着的，不止这一棵树"
+    signature: "为你亮着的，不止这一棵树",
+    surprise: "愿你所有的愿望，都悄悄成真"
   };
 
   /* ---------- 文案注入 ---------- */
@@ -241,6 +272,7 @@
   document.getElementById("kicker").textContent = CONFIG.kicker;
   document.getElementById("wish").textContent = CONFIG.wish;
   document.getElementById("sig").textContent = CONFIG.signature;
+  document.getElementById("surprise").textContent = CONFIG.surprise;
   document.getElementById("poem").innerHTML = CONFIG.poem
     .map((line, i) => `<span style="--i:${i}">${esc(line)}</span>`)
     .join("");
@@ -342,7 +374,7 @@
 
   /* ---------- 场景数据 ---------- */
   let skyLayer = null, treeLayer = null;
-  const stars = [], snow = [], bokeh = [], lights = [], ornaments = [], bedazzle = [], bursts = [];
+  const stars = [], snow = [], bokeh = [], lights = [], ornaments = [], bedazzle = [], bursts = [], glints = [], rings = [];
 
   /* ---------- 尺寸 & 布局 ---------- */
   function measure() {
@@ -566,6 +598,36 @@
       }
     }
 
+    /* C3. 树心高光：把最亮的一团提出来 */
+    const core = g.createRadialGradient(cx, baseY - h * .58, 0, cx, baseY - h * .58, h * .30);
+    core.addColorStop(0,   "rgba(216,255,234,.14)");
+    core.addColorStop(.45, "rgba(152,236,192,.065)");
+    core.addColorStop(1,   "rgba(110,210,160,0)");
+    g.fillStyle = core;
+    g.save();
+    g.translate(cx, baseY - h * .58);
+    g.scale(1, 1.24);
+    g.translate(-cx, -(baseY - h * .58));
+    g.beginPath();
+    g.arc(cx, baseY - h * .58, h * .30, 0, TAU);
+    g.fill();
+    g.restore();
+
+    /* C4. 高亮雪晶：亮到发白的细小颗粒 */
+    const NP = Math.round(clamp(h * 2.3, 500, 1500));
+    for (let i = 0; i < NP; i++) {
+      const t = Math.pow(Math.random(), .78) * .94;
+      const cr = crownR(t);
+      if (cr < .02) continue;
+      const a = Math.random() * TAU;
+      const rr = r * cr * Math.pow(Math.random(), .88);
+      const x = cx + Math.cos(a) * rr;
+      const y = baseY - h * (1 - t) + Math.sin(a) * rr * .30;
+      const s = unit * rand(.34, 1.0);
+      g.globalAlpha = rand(.45, 1);
+      g.drawImage(dot(Math.random() < .55 ? P.white : P.mint, .52), x - s, y - s, s * 2, s * 2);
+    }
+
     /* D. 枝头积雪 / 白霜 */
     const clusters = Math.round(clamp(h * .05, 24, 44));
     for (let c = 0; c < clusters; c++) {
@@ -721,6 +783,26 @@
   }
 
   /* ---------- 星星 / 雪 / 光斑 ---------- */
+  function buildGlints() {
+    glints.length = 0;
+    const { cx, baseY, h, r } = TREE;
+    const n = Math.round(clamp(h * 0.030, 9, 20));
+    for (let i = 0; i < n; i++) {
+      const t = rand(.10, .92);
+      const cr = crownR(t);
+      const ang = rand(0, TAU);
+      const rr = r * cr * rand(.30, .92);
+      glints.push({
+        x: cx + Math.cos(ang) * rr,
+        y: baseY - h * (1 - t) + Math.sin(ang) * rr * .30,
+        size: Math.max(10, h * 0.030) * rand(.55, 1.05),
+        rot: rand(0, TAU),
+        phase: rand(0, TAU),
+        spd: rand(.35, .8)
+      });
+    }
+  }
+
   function buildStars() {
     stars.length = 0;
     const n = Math.round(clamp(W * H / 8000, 80, 240));
@@ -882,6 +964,31 @@
     g.closePath();
   }
 
+  function starPoint() {
+    return {
+      x: TREE.cx,
+      y: TREE.baseY - TREE.h - TREE.h * .016,
+      r: Math.max(28, TREE.h * 0.080)
+    };
+  }
+
+  function beam(x, y, angle, len, width, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    const g = ctx.createLinearGradient(-len, 0, len, 0);
+    g.addColorStop(0,   "rgba(255,205,130,0)");
+    g.addColorStop(.30, `rgba(255,224,170,${alpha * .25})`);
+    g.addColorStop(.47, `rgba(255,244,214,${alpha * .85})`);
+    g.addColorStop(.50, `rgba(255,252,240,${alpha})`);
+    g.addColorStop(.53, `rgba(255,244,214,${alpha * .85})`);
+    g.addColorStop(.70, `rgba(255,224,170,${alpha * .25})`);
+    g.addColorStop(1,   "rgba(255,205,130,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(-len, -width / 2, len * 2, width);
+    ctx.restore();
+  }
+
   function drawStar(time) {
     const grow = clamp((time - .25) / 1.2, 0, 1);
     if (grow <= 0) return;
@@ -901,15 +1008,22 @@
     ctx.fillStyle = bg;
     ctx.fillRect(x - beamR, y - beamR, beamR * 2, beamR * 2);
 
-    ctx.globalAlpha = .34 * pulse;
+    ctx.globalAlpha = .26 * pulse;
     ctx.drawImage(dot(P.gold, .26), x - s * 8, y - s * 8, s * 16, s * 16);
     ctx.globalAlpha = .40 * pulse;
     ctx.drawImage(dot(P.goldHot, .36), x - s * 2.8, y - s * 2.8, s * 5.6, s * 5.6);
 
+    // 十字长芒
+    const flare = .55 + .45 * Math.sin(time * 1.25);
+    beam(x, y, Math.sin(time * .18) * .05, s * 9, Math.max(.9, s * .17), .30 * flare);
+    beam(x, y, Math.PI / 2 + Math.sin(time * .15) * .04, s * 6, Math.max(.8, s * .14), .22 * flare);
+    beam(x, y, Math.PI / 4 + .18, s * 3.2, Math.max(.7, s * .09), .16 * flare);
+    beam(x, y, -Math.PI / 4 - .18, s * 3.2, Math.max(.7, s * .09), .16 * flare);
+
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.sin(time * .22) * .1);
-    ctx.globalAlpha = .26 * pulse;
+    ctx.globalAlpha = .18 * pulse;
     ctx.drawImage(crossSprite, -s * 5.4, -s * 5.4, s * 10.8, s * 10.8);
     ctx.restore();
 
@@ -944,6 +1058,25 @@
   }
 
   /* ---------- 地面光斑 ---------- */
+  function drawGlints(time) {
+    ctx.globalCompositeOperation = "lighter";
+    for (const g of glints) {
+      const k = Math.max(0, Math.sin(time * g.spd + g.phase));
+      const kk = k * k * k;
+      if (kk < .04) continue;
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      ctx.rotate(g.rot + time * .05);
+      ctx.globalAlpha = kk * .55;
+      ctx.drawImage(crossSprite, -g.size, -g.size, g.size * 2, g.size * 2);
+      ctx.restore();
+      ctx.globalAlpha = kk * .85;
+      const c = Math.max(1.2, g.size * .10);
+      ctx.drawImage(dot(P.white, .5), g.x - c, g.y - c, c * 2, c * 2);
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
   function drawGround(time) {
     ctx.globalCompositeOperation = "lighter";
     for (const b of bokeh) {
@@ -998,6 +1131,23 @@
 
   function drawBursts(dt) {
     ctx.globalCompositeOperation = "lighter";
+
+    // 点星星时的光环
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i];
+      r.t += dt;
+      if (r.t > r.life) { rings.splice(i, 1); continue; }
+      if (r.t < 0) continue;
+      const k = r.t / r.life;
+      const rad = 10 + k * (TREE.h * .26);
+      ctx.globalAlpha = (1 - k) * (1 - k) * .55;
+      ctx.strokeStyle = "rgba(255,214,150,1)";
+      ctx.lineWidth = Math.max(1, (1 - k) * 2.8);
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, rad, 0, TAU);
+      ctx.stroke();
+    }
+
     for (let i = bursts.length - 1; i >= 0; i--) {
       const b = bursts[i];
       b.life -= dt;
@@ -1013,6 +1163,37 @@
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
+  }
+
+  /* ---------- 点树顶的星星：小惊喜 ---------- */
+  const surpriseEl = document.getElementById("surprise");
+  let surpriseTimer = 0;
+
+  function triggerSurprise() {
+    const p = starPoint();
+    rings.push({ x: p.x, y: p.y, t: 0, life: 1.7 });
+    rings.push({ x: p.x, y: p.y, t: -.28, life: 1.7 });
+
+    for (let i = 0; i < 72; i++) {
+      const a = Math.random() * TAU;
+      const sp = rand(26, 210);
+      bursts.push({
+        x: p.x, y: p.y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp * .8 + 12,
+        life: rand(1.0, 2.2),
+        r: rand(.9, 2.7),
+        col: Math.random() < .6 ? P.goldHot : P.white
+      });
+    }
+
+    surpriseEl.style.left = p.x + "px";
+    surpriseEl.style.top = (p.y + TREE.h * .115) + "px";
+    surpriseEl.classList.add("show");
+    clearTimeout(surpriseTimer);
+    surpriseTimer = setTimeout(() => surpriseEl.classList.remove("show"), 4200);
+
+    if (Music.playing) Music.chime(true);
   }
 
   /* ---------- 主循环 ---------- */
@@ -1049,6 +1230,7 @@
       ctx.drawImage(treeLayer, 0, 0, W, H);
     }
     drawLights(time);
+    drawGlints(time);
     drawOrnaments(time);
     drawStar(time);
     ctx.restore();
@@ -1079,6 +1261,7 @@
     buildTree();
     buildLights();
     buildOrnaments();
+    buildGlints();
     buildStars();
     buildSnow();
     buildBokeh();
@@ -1105,6 +1288,15 @@
 
   window.addEventListener("pointerdown", (e) => {
     if (e.target && e.target.closest && e.target.closest("#sound")) return;
+
+    const sp = starPoint();
+    if (Math.hypot(e.clientX - sp.x, e.clientY - sp.y) < sp.r) {
+      triggerSurprise();
+      clearTimeout(hintTimer);
+      hint.classList.add("gone");
+      return;
+    }
+
     spawnBurst(e.clientX, e.clientY);
     if (Music.playing) Music.chime();
     clearTimeout(hintTimer);
@@ -1115,7 +1307,7 @@
      音乐：八音盒版 Jingle Bells（纯 WebAudio 合成，无外部文件）
      ========================================================= */
   const Music = (() => {
-    let ac = null, master = null, wet = null, timer = null;
+    let ac = null, master = null, wet = null, timer = null, noise = null;
     let playing = false, step = 0, nextTime = 0;
 
     const BPM = 82;
@@ -1123,8 +1315,9 @@
     const LOOP = 36;
 
     const N = {
-      C2: 65.41, F2: 87.31, G2: 98.00,
-      E4: 329.63, G4: 392.00, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46
+      C2: 65.41, F2: 87.31, G2: 98.00, A2: 110.00,
+      C4: 261.63, E4: 329.63, G4: 392.00, A4: 440.00, B4: 493.88,
+      C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99
     };
     const MEL = [
       ["E4", 1], ["E4", 1], ["E4", 2],
@@ -1137,6 +1330,11 @@
       ["D5", 2], ["G4", 2]
     ];
     const BASS = ["C2", "C2", "C2", "C2", "F2", "C2", "G2", "C2"];
+    // 每小节的和弦（一小节 4 个八分音符）
+    const CHORDS = [
+      ["C4", "E4", "G4"], ["C4", "E4", "G4"], ["C4", "E4", "G4"], ["C4", "E4", "G4"],
+      ["F4", "A4", "C5"], ["C4", "E4", "G4"], ["G4", "B4", "D5"], ["C4", "E4", "G4"]
+    ];
 
     const melody = new Map();
     {
@@ -1178,10 +1376,22 @@
       master.connect(wet);
       wet.connect(verb);
       verb.connect(ac.destination);
+
+      noise = ac.createBuffer(1, Math.floor(ac.sampleRate * .4), ac.sampleRate);
+      const nd = noise.getChannelData(0);
+      for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
       return true;
     }
 
-    function bell(freq, when, dur, vol) {
+    function panTo(node, pan) {
+      if (!ac.createStereoPanner) { node.connect(master); return; }
+      const p = ac.createStereoPanner();
+      p.pan.value = pan;
+      node.connect(p);
+      p.connect(master);
+    }
+
+    function bell(freq, when, dur, vol, pan = 0) {
       const parts = [[1, 1], [2.005, .40], [3.01, .15], [4.2, .06]];
       for (const [m, a] of parts) {
         const f = freq * m;
@@ -1195,10 +1405,31 @@
         g.gain.exponentialRampToValueAtTime(peak, when + .008);
         g.gain.exponentialRampToValueAtTime(.0001, when + dur * (m > 2 ? .5 : 1));
         o.connect(g);
-        g.connect(master);
+        panTo(g, pan);
         o.start(when);
         o.stop(when + dur + .2);
       }
+    }
+
+    // 雪橇铃：一小段带通噪声
+    function jingle(when, vol, pan = 0) {
+      if (!noise) return;
+      const src = ac.createBufferSource();
+      src.buffer = noise;
+      src.playbackRate.value = rand(.9, 1.18);
+      const bp = ac.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = rand(5200, 7800);
+      bp.Q.value = 1.5;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(.0001, when);
+      g.gain.exponentialRampToValueAtTime(vol, when + .004);
+      g.gain.exponentialRampToValueAtTime(.0001, when + .16);
+      src.connect(bp);
+      bp.connect(g);
+      panTo(g, pan);
+      src.start(when);
+      src.stop(when + .25);
     }
 
     function schedule() {
@@ -1207,10 +1438,22 @@
       let guard = 0;
       while (nextTime < ahead && guard++ < 64) {
         const ev = melody.get(step);
-        if (ev) bell(ev.f, nextTime, ev.d, .15);
+        if (ev) bell(ev.f, nextTime, ev.d, .15, ((step % 4) - 1.5) * .12);
+
         const b = bass.get(step);
-        if (b) bell(b.f, nextTime, b.d, .09);
-        if (step % 12 === 7) bell(N.C5 * 2, nextTime, STEP * 6, .035);
+        if (b) bell(b.f, nextTime, b.d, .085);
+
+        // 分解和弦：每两拍一颗，高八度，左右轻摆
+        if (step % 2 === 0) {
+          const bar = Math.floor(step / 4) % CHORDS.length;
+          const ch = CHORDS[bar];
+          const nf = N[ch[(step / 2) % 3]] * 2;
+          bell(nf, nextTime + .015, STEP * 5, .030, step % 4 === 0 ? -.38 : .38);
+        }
+
+        // 雪橇铃
+        if (step % 2 === 1) jingle(nextTime, .020, step % 4 === 3 ? .45 : -.35);
+
         nextTime += STEP;
         step = (step + 1) % LOOP;
       }
@@ -1223,7 +1466,7 @@
       step = 0;
       nextTime = ac.currentTime + .12;
       master.gain.cancelScheduledValues(ac.currentTime);
-      master.gain.setTargetAtTime(.55, ac.currentTime, .6);
+      master.gain.setTargetAtTime(.50, ac.currentTime, .6);
       clearInterval(timer);
       timer = setInterval(schedule, 120);
       schedule();
@@ -1245,9 +1488,17 @@
         if (playing) { stop(); return false; }
         return start();
       },
-      chime() {
+      chime(big) {
         if (!ac || !playing) return;
-        bell(1568, ac.currentTime, 1.6, .05);
+        const t = ac.currentTime;
+        if (big) {
+          [1046.5, 1318.5, 1568.0, 2093.0].forEach((f, i) => {
+            bell(f, t + i * .085, 1.7, .055, (i - 1.5) * .25);
+          });
+          jingle(t, .028, 0);
+        } else {
+          bell(1568, t, 1.6, .05);
+        }
       }
     };
   })();
